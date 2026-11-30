@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Logic AI · Odysseus RAG Workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link id="hljs-theme-dark" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark-dimmed.min.css" />
+  <link id="hljs-theme-light" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css" disabled />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <div id="mobile-backdrop" class="mobile-backdrop hidden"></div>
+
+    <!-- Left Navigation & Threads Rail -->
+    <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="2" y="2" width="24" height="24" rx="7" stroke="currentColor" stroke-width="1.6" />
+              <path d="M14 6.5L19.5 14L14 21.5L8.5 14L14 6.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+              <circle cx="14" cy="14" r="2.2" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">Logic AI</span>
+            <span class="brand-sub">Odysseus RAG Studio</span>
+          </div>
+        </div>
+        <button id="btn-collapse-sidebar" class="icon-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12.5 5L7.5 10L12.5 15" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="btn-new-chat" class="btn-primary-full">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 4.5V15.5M4.5 10H15.5" stroke-linecap="round"/></svg>
+          <span>New Session</span>
+          <kbd>Alt N</kbd>
+        </button>
+        <button id="btn-open-palette" class="btn-palette-trigger" title="Open Command Palette (Ctrl+K)">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.8" cy="8.8" r="4.8"/><path d="M12.5 12.5L16.2 16.2" stroke-linecap="round"/></svg>
+          <span>Command Palette...</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+      </div>
+
+      <nav class="workspace-nav" aria-label="Workspace modules">
+        <button class="nav-item active" data-view="chat">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5.5C4 4.67 4.67 4 5.5 4H14.5C15.33 4 16 4.67 16 5.5V12.5C16 13.33 15.33 14 14.5 14H8L4.5 16.8V14H5.5C4.67 14 4 13.33 4 12.5V5.5Z" stroke-linejoin="round"/></svg>
+          <span>Chat</span>
+        </button>
+        <button class="nav-item" data-view="knowledge">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.5 4.5H11L15.5 9V15.5C15.5 16.05 15.05 16.5 14.5 16.5H5.5C4.95 16.5 4.5 16.05 4.5 15.5V4.5Z" stroke-linejoin="round"/><path d="M11 4.5V9H15.5" stroke-linejoin="round"/></svg>
+          <span>Knowledge Base</span>
+          <span id="nav-rag-dot" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="2.7"/><path d="M10 3.2V4.8M10 15.2V16.8M4.8 10H3.2M16.8 10H15.2M5.2 5.2L6.3 6.3M13.7 13.7L14.8 14.8M14.8 5.2L13.7 6.3M6.3 13.7L5.2 14.8" stroke-linecap="round"/></svg>
+          <span>Settings &amp; Usage</span>
+        </button>
+      </nav>
+
+      <div class="threads-section">
+        <div class="threads-header">
+          <span>Conversations</span>
+          <span id="thread-count" class="count-pill">0</span>
+        </div>
+        <div class="thread-search-wrap">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.8" cy="8.8" r="4.8"/><path d="M12.5 12.5L16.2 16.2" stroke-linecap="round"/></svg>
+          <input id="thread-search" type="text" placeholder="Filter conversations..." autocomplete="off" />
+        </div>
+        <div id="threads-list" class="threads-list" role="list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="db-status" title="Conversations persisted locally in data/chatbot.db">
+          <span class="status-dot green"></span>
+          <span>SQLite Local</span>
+        </div>
+        <button id="btn-reset-db" class="btn-danger-ghost" title="Delete all saved conversations">
+          Reset DB
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="main-column">
+      <!-- Top Command Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-expand-sidebar" class="icon-btn hidden" title="Open sidebar" aria-label="Open sidebar">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3.5 5.5H16.5M3.5 10H16.5M3.5 14.5H16.5" stroke-linecap="round"/></svg>
+          </button>
+          <div class="session-breadcrumb">
+            <span id="active-session-title" class="session-title" title="Click to rename conversation">New Session</span>
+            <button id="btn-rename-active" class="icon-btn-xs" title="Rename current conversation" aria-label="Rename conversation">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11.3 2.7a1.4 1.4 0 012 2L5.6 12.4l-2.8.8.8-2.8 7.7-7.7z" stroke-linejoin="round"/></svg>
+            </button>
+            <span id="active-thread-badge" class="mono-pill">local</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div id="pill-model" class="status-pill" title="Active LLM via Groq">
+            <span class="status-dot blue"></span>
+            <span id="model-label" class="mono-text">openai/gpt-oss-20b</span>
+          </div>
+
+          <button id="pill-rag-status" class="status-pill interactive" title="Manage Knowledge Base Documents">
+            <span id="rag-status-dot" class="status-dot muted"></span>
+            <span id="rag-status-label">No Documents</span>
+          </button>
+
+          <button id="btn-export-chat" class="icon-btn" title="Export conversation as Markdown" aria-label="Export conversation">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3.5v9m0 0l-3.2-3.2M10 12.5l3.2-3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 13.5v1.8A1.7 1.7 0 005.7 17h8.6a1.7 1.7 0 001.7-1.7v-1.8" stroke-linecap="round"/></svg>
+          </button>
+
+          <button id="btn-theme-toggle" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">
+            <svg id="icon-sun" class="hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5V4.2M10 15.8V17.5M2.5 10H4.2M15.8 10H17.5M4.7 4.7L5.9 5.9M14.1 14.1L15.3 15.3M15.3 4.7L14.1 5.9M5.9 14.1L4.7 15.3" stroke-linecap="round"/></svg>
+            <svg id="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15.8 12.6A6.2 6.2 0 017.4 4.2a6.5 6.5 0 108.4 8.4z" stroke-linejoin="round"/></svg>
+          </button>
+
+          <button id="btn-toggle-inspector" class="btn-outline-sm active" title="Toggle context inspector">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M12.5 4V16"/></svg>
+            <span>Inspector</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <div class="workspace-body">
+        <!-- VIEW 1: CHAT -->
+        <main id="view-chat" class="center-view active">
+          <div id="chat-scroll" class="chat-scroll">
+            <section id="empty-state" class="empty-state">
+              <div class="hero-glow" aria-hidden="true"></div>
+              <div class="hero-emblem" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="4" y="4" width="40" height="40" rx="12" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+                  <path d="M24 11L33 24L24 37L15 24L24 11Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                  <circle cx="24" cy="24" r="3.5" fill="currentColor"/>
+                </svg>
+              </div>
+              <div class="hero-pill">Sovereign Multi-Doc RAG · LangGraph + FAISS</div>
+              <h1>Logic AI Command Center</h1>
+              <p class="hero-subtitle">
+                Drop multiple PDFs, notes, or markdown files to build a unified local vector index—or reason directly with persistent SQLite memory.
+              </p>
+
+              <div class="starter-grid">
+                <button class="starter-card" data-prompt="Explain how LangGraph state checkpointing with SQLite works and why it's useful.">
+                  <span class="starter-tag">Architecture</span>
+                  <span class="starter-title">LangGraph Checkpointing</span>
+                  <span class="starter-desc">Explore stateful conversation persistence with SQLite.</span>
+                </button>
+                <button class="starter-card" data-prompt="Summarize the key themes, findings, and open questions across my active uploaded documents with inline citations." data-requires-doc="true">
+                  <span class="starter-tag">Multi-Doc RAG</span>
+                  <span class="starter-title">Synthesize Uploaded Docs</span>
+                  <span class="starter-desc">Cross-query multiple PDFs or TXT files with [1] citations.</span>
+                </button>
+                <button class="starter-card" data-prompt="Design a clean Python FastAPI service with structured error handling and SSE streaming.">
+                  <span class="starter-tag">Engineering</span>
+                  <span class="starter-title">FastAPI Streaming</span>
+                  <span class="starter-desc">Generate production-ready backend code snippets.</span>
+                </button>
+                <button class="starter-card" data-prompt="Compare Similarity search vs. Maximal Marginal Relevance (MMR) for multi-document RAG retrieval.">
+                  <span class="starter-tag">Retrieval</span>
+                  <span class="starter-title">Similarity vs. MMR</span>
+                  <span class="starter-desc">Optimize vector diversity and citation coverage.</span>
+                </button>
+              </div>
+            </section>
+
+            <div id="messages-list" class="messages-list hidden"></div>
+          </div>
+
+          <!-- Floating Glassmorphic Composer -->
+          <div class="composer-shell">
+            <div class="composer-inner">
+              <!-- Quick RAG Actions + Active Multi-Doc Bar -->
+              <div id="composer-doc-bar" class="composer-doc-bar hidden">
+                <div class="doc-bar-top-row">
+                  <div class="doc-bar-info">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h7l4 4v8a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M12 4v4h4"/></svg>
+                    <span id="composer-doc-name" class="doc-bar-name">0 active documents</span>
+                    <span id="composer-doc-chunks" class="doc-bar-meta">0 chunks</span>
+                  </div>
+                  <div class="doc-bar-controls">
+                    <label class="toggle-chip">
+                      <input id="toggle-use-rag" type="checkbox" checked />
+                      <span>Use Knowledge Base</span>
+                    </label>
+                    <button id="btn-manage-docs-inline" class="chip-action-btn" type="button">Manage</button>
+                  </div>
+                </div>
+                <div class="rag-quick-actions">
+                  <button class="quick-rag-chip" data-rag-prompt="Provide a structured executive summary of the active documents with citations.">Summarize</button>
+                  <button class="quick-rag-chip" data-rag-prompt="List the most important key facts, metrics, and takeaways from the documents with citations.">Key Takeaways</button>
+                  <button class="quick-rag-chip" data-rag-prompt="Identify any risks, gaps, action items, or open questions mentioned in the documents.">Risks &amp; Actions</button>
+                  <button class="quick-rag-chip" data-rag-prompt="Create 5 study Q&amp;A flashcards grounded strictly in the uploaded documents.">Quiz Me</button>
+                </div>
+              </div>
+
+              <div class="composer-box">
+                <input id="file-input" type="file" accept=".pdf,.txt,.md" multiple class="hidden" />
+                <button id="btn-attach" class="composer-tool-btn" title="Add PDF, TXT, or MD files to Knowledge Base" aria-label="Attach documents">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13.8 6.8L7.9 12.7a2.1 2.1 0 103 3l6.2-6.2a3.5 3.5 0 00-5-5L5.7 11a4.9 4.9 0 007 7l5.6-5.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+
+                <textarea
+                  id="prompt-input"
+                  rows="1"
+                  placeholder="Ask Logic AI... (Enter to send, Shift+Enter for newline, Ctrl+K for commands)"
+                ></textarea>
+
+                <button id="btn-send" class="send-btn" title="Send message" aria-label="Send message">
+                  <svg id="icon-send" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 15.5V4.5M10 4.5L5.5 9M10 4.5L14.5 9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <svg id="icon-stop" class="hidden" viewBox="0 0 20 20" fill="currentColor"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg>
+                </button>
+              </div>
+              <div class="composer-hint">
+                <span>Drag &amp; drop PDF, TXT, or MD files anywhere · Multi-document RAG ready</span>
+                <span id="composer-mode-hint" class="mono-text">Mode: LangGraph Chat</span>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <!-- VIEW 2: KNOWLEDGE BASE / MULTI-DOC RAG -->
+        <section id="view-knowledge" class="center-view hidden">
+          <div class="panel-page">
+            <div class="page-header">
+              <div>
+                <h2>Multi-Document Knowledge Base</h2>
+                <p>Upload multiple PDFs, TXT, or Markdown files, toggle which sources are active, and inspect FAISS retrieval.</p>
+              </div>
+              <div class="header-btn-group">
+                <button id="btn-knowledge-clear" class="btn-danger-ghost hidden">Clear All</button>
+                <button id="btn-knowledge-upload" class="btn-primary-sm">+ Add Documents</button>
+              </div>
+            </div>
+
+            <div id="knowledge-dropzone" class="dropzone-lg">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round"/></svg>
+              <div class="dropzone-title">Drop one or more PDF, TXT, or MD files here, or click to browse</div>
+              <div class="dropzone-sub">Chunking: <span id="knowledge-chunk-summary" class="mono-text">500 chars / 80 overlap</span> · Retrieval: <span id="knowledge-search-summary" class="mono-text">SIMILARITY (k=4)</span></div>
+            </div>
+
+            <div id="knowledge-active-section" class="hidden">
+              <div class="stats-grid">
+                <div class="stat-card">
+                  <span class="stat-label">Loaded Files</span>
+                  <span id="stat-doc-count" class="stat-value mono-text">0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Active Chunks</span>
+                  <span id="stat-chunks" class="stat-value mono-text">0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Total Characters</span>
+                  <span id="stat-size" class="stat-value mono-text">0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Embeddings</span>
+                  <span id="stat-embed" class="stat-value mono-text">gemini-embedding-001</span>
+                </div>
+              </div>
+
+              <div class="card-block">
+                <div class="card-block-header">
+                  <h3>Indexed Documents</h3>
+                  <span class="setting-help">Toggle switches to include or exclude files from queries</span>
+                </div>
+                <div id="knowledge-docs-list" class="docs-grid"></div>
+              </div>
+
+              <div class="card-block">
+                <div class="card-block-header">
+                  <h3>Vector Similarity &amp; MMR Explorer</h3>
+                  <div class="segmented-control" role="group" aria-label="Retrieval mode">
+                    <button class="seg-btn active" data-search-type="similarity">Similarity</button>
+                    <button class="seg-btn" data-search-type="mmr">MMR Diverse</button>
+                  </div>
+                </div>
+                <div class="search-tester-row">
+                  <input id="rag-search-input" type="text" placeholder="Test a semantic query across your enabled documents..." />
+                  <button id="btn-rag-search" class="btn-primary-sm">Retrieve Chunks</button>
+                </div>
+                <div id="rag-search-results" class="chunks-stack"></div>
+              </div>
+
+              <div class="card-block">
+                <div class="card-block-header">
+                  <h3>Sample Indexed Chunks</h3>
+                </div>
+                <div id="knowledge-sample-chunks" class="chunks-stack"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: PARAMETERS & RUNTIME -->
+        <section id="view-settings" class="center-view hidden">
+          <div class="panel-page">
+            <div class="page-header">
+              <div>
+                <h2>Model &amp; Retrieval Parameters</h2>
+                <p>Tune system instructions, sampling behavior, retrieval strategy, and chunking settings.</p>
+              </div>
+              <button id="btn-reset-params" class="btn-outline-sm">Restore Defaults</button>
+            </div>
+
+            <div class="card-block">
+              <div class="card-block-header">
+                <h3>System Instruction</h3>
+              </div>
+              <textarea id="setting-system-prompt" class="settings-textarea" rows="4"></textarea>
+            </div>
+
+            <div class="settings-grid">
+              <div class="card-block">
+                <div class="slider-header">
+                  <label for="setting-temperature">Temperature</label>
+                  <span id="val-temperature" class="mono-pill">0.7</span>
+                </div>
+                <input id="setting-temperature" type="range" min="0" max="1.5" step="0.1" value="0.7" />
+                <p class="setting-help">Lower values yield stricter, factual responses; higher values increase creativity.</p>
+              </div>
+
+              <div class="card-block">
+                <div class="slider-header">
+                  <label for="setting-max-tokens">Max Output Tokens</label>
+                  <span id="val-max-tokens" class="mono-pill">2000</span>
+                </div>
+                <input id="setting-max-tokens" type="range" min="256" max="4096" step="128" value="2000" />
+                <p class="setting-help">Maximum token budget generated per assistant turn.</p>
+              </div>
+
+              <div class="card-block">
+                <div class="slider-header">
+                  <label for="setting-top-k">RAG Top-K Excerpts</label>
+                  <span id="val-top-k" class="mono-pill">4</span>
+                </div>
+                <input id="setting-top-k" type="range" min="1" max="8" step="1" value="4" />
+                <p class="setting-help">Number of FAISS chunks injected into each grounded prompt.</p>
+              </div>
+            </div>
+
+            <div class="settings-grid">
+              <div class="card-block">
+                <div class="slider-header">
+                  <span>Retrieval Strategy</span>
+                  <span id="val-search-type" class="mono-pill">similarity</span>
+                </div>
+                <div class="segmented-control full-w" role="group">
+                  <button class="seg-btn active" data-search-type="similarity">Similarity</button>
+                  <button class="seg-btn" data-search-type="mmr">MMR Diverse</button>
+                </div>
+                <p class="setting-help">MMR reduces duplicate chunks when querying multi-page PDFs.</p>
+              </div>
+
+              <div class="card-block">
+                <div class="slider-header">
+                  <label for="setting-chunk-size">Upload Chunk Size</label>
+                  <span id="val-chunk-size" class="mono-pill">500</span>
+                </div>
+                <input id="setting-chunk-size" type="range" min="200" max="1500" step="50" value="500" />
+                <p class="setting-help">Character length per chunk for newly uploaded documents.</p>
+              </div>
+
+              <div class="card-block">
+                <div class="slider-header">
+                  <label for="setting-chunk-overlap">Chunk Overlap</label>
+                  <span id="val-chunk-overlap" class="mono-pill">80</span>
+                </div>
+                <input id="setting-chunk-overlap" type="range" min="0" max="300" step="20" value="80" />
+                <p class="setting-help">Shared characters between adjacent chunks to preserve context.</p>
+              </div>
+            </div>
+
+            <div class="card-block">
+              <div class="card-block-header">
+                <div>
+                  <h3>Token Usage &amp; Analytics</h3>
+                </div>
+                <button id="btn-reset-usage" class="btn-danger-ghost">Reset Usage Stats</button>
+              </div>
+
+              <div class="stats-grid">
+                <div class="stat-card">
+                  <span class="stat-label">Total Tokens</span>
+                  <span id="usage-total-tokens" class="stat-value mono-text">0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Input Tokens</span>
+                  <span id="usage-input-tokens" class="stat-value mono-text">0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Output Tokens</span>
+                  <span id="usage-output-tokens" class="stat-value mono-text">0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Reasoning Tokens</span>
+                  <span id="usage-reasoning-tokens" class="stat-value mono-text">0</span>
+                </div>
+              </div>
+
+              <div class="usage-meta-strip">
+                <span>Total Turns: <strong id="usage-total-turns" class="mono-text">0</strong></span>
+                <span>Chat Mode: <strong id="usage-chat-summary" class="mono-text">0 turns · 0 tok</strong></span>
+                <span>RAG Mode: <strong id="usage-rag-summary" class="mono-text">0 turns · 0 tok</strong></span>
+                <span>Avg Latency: <strong id="usage-avg-latency" class="mono-text">—</strong></span>
+              </div>
+
+              <div id="usage-threads-table-wrap" class="usage-table-wrap">
+                <table class="usage-table">
+                  <thead>
+                    <tr>
+                      <th>Conversation</th>
+                      <th>Turns</th>
+                      <th>Input</th>
+                      <th>Output</th>
+                      <th>Reasoning</th>
+                      <th>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="usage-threads-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card-block">
+              <div class="card-block-header">
+                <h3>Runtime Telemetry</h3>
+              </div>
+              <div class="telemetry-rows">
+                <div class="telemetry-row"><span>LLM Engine</span><span id="tel-model" class="mono-text">openai/gpt-oss-20b</span></div>
+                <div class="telemetry-row"><span>Embedding Model</span><span id="tel-embed" class="mono-text">gemini-embedding-001</span></div>
+                <div class="telemetry-row"><span>Checkpoint Store</span><span id="tel-db" class="mono-text">data/chatbot.db (SQLite)</span></div>
+                <div class="telemetry-row"><span>Saved Conversations</span><span id="tel-threads" class="mono-text">0</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Context & RAG Inspector Drawer -->
+        <aside id="inspector" class="inspector" aria-label="Context and RAG Inspector">
+          <div class="inspector-header">
+            <span>Context Inspector</span>
+            <button id="btn-close-inspector" class="icon-btn" title="Close inspector" aria-label="Close inspector">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 5l10 10M15 5l-10 10" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+
+          <div class="inspector-scroll">
+            <div class="inspector-section">
+              <div class="inspector-section-head">
+                <span class="inspector-section-title">Knowledge Base</span>
+                <button id="btn-inspector-clear-all" class="link-danger hidden">Clear all</button>
+              </div>
+
+              <div id="inspector-dropzone" class="dropzone-sm">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 13V4m0 0L6.8 7.2M10 4l3.2 3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 13.5v1.8A1.7 1.7 0 005.7 17h8.6a1.7 1.7 0 001.7-1.7v-1.8" stroke-linecap="round"/></svg>
+                <span>Add PDF, TXT, or MD</span>
+              </div>
+
+              <div id="inspector-docs-list" class="inspector-docs-list"></div>
+
+              <label id="inspector-rag-toggle-wrap" class="inspector-switch hidden">
+                <input id="inspector-rag-checkbox" type="checkbox" checked />
+                <span>Answer using active documents</span>
+              </label>
+            </div>
+
+            <div class="inspector-section">
+              <div class="inspector-section-title">Retrieved Sources</div>
+              <div id="inspector-sources" class="inspector-sources">
+                <div class="inspector-empty">When RAG answers a question, numbered source excerpts [1]..[k] and file/page metadata appear here.</div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <div class="inspector-section-title">Token Usage</div>
+              <div class="inspector-kv">
+                <div><span>This Chat</span><strong id="ins-chat-tokens" class="mono-text">0 tok</strong></div>
+                <div><span>Input / Output</span><strong id="ins-chat-io" class="mono-text">0 / 0</strong></div>
+                <div><span>Lifetime Total</span><strong id="ins-lifetime-tokens" class="mono-text">0 tok</strong></div>
+              </div>
+            </div>
+
+            <div class="inspector-section">
+              <div class="inspector-section-title">Active Parameters</div>
+              <div class="inspector-kv">
+                <div><span>Strategy</span><strong id="ins-strategy" class="mono-text">similarity</strong></div>
+                <div><span>Temperature</span><strong id="ins-temp" class="mono-text">0.7</strong></div>
+                <div><span>Max Tokens</span><strong id="ins-tokens" class="mono-text">2000</strong></div>
+                <div><span>Top-K Excerpts</span><strong id="ins-topk" class="mono-text">4</strong></div>
+              </div>
+              <button id="btn-open-params" class="btn-outline-full">Settings &amp; Usage</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Palette (Ctrl+K) -->
+  <div id="command-palette" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="palette-card">
+      <div class="palette-search-row">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.8" cy="8.8" r="4.8"/><path d="M12.5 12.5L16.2 16.2" stroke-linecap="round"/></svg>
+        <input id="palette-input" type="text" placeholder="Type a command or search conversations..." autocomplete="off" />
+        <kbd>ESC</kbd>
+      </div>
+      <div id="palette-list" class="palette-list"></div>
+    </div>
+  </div>
+
+  <!-- Global Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-overlay-card">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round"/></svg>
+      <h3>Drop Files to Add to Knowledge Base</h3>
+      <p>Supports multiple PDF, TXT, and Markdown files for unified FAISS retrieval</p>
+    </div>
+  </div>
+
+  <!-- Rename Conversation Modal -->
+  <div id="rename-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Rename Conversation">
+    <div class="modal-card">
+      <h3>Rename Conversation</h3>
+      <p>Enter a custom title for this chat, or leave blank to restore the automatic title.</p>
+      <input id="rename-input" class="modal-text-input" type="text" maxlength="80" placeholder="e.g. Architecture Notes &amp; RAG Review" autocomplete="off" />
+      <div class="modal-actions">
+        <button id="rename-cancel" class="btn-outline-sm">Cancel</button>
+        <button id="rename-save" class="btn-primary-sm">Save Title</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 id="modal-title">Confirm Action</h3>
+      <p id="modal-message">Are you sure?</p>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn-outline-sm">Cancel</button>
+        <button id="modal-confirm" class="btn-danger-solid">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/highlight.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
