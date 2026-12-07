@@ -12,7 +12,6 @@ from typing import Literal, Optional
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from pydantic import BaseModel, Field
 
 from llm import (
@@ -24,6 +23,7 @@ from llm import (
     clear_all_threads,
     clear_usage_logs,
     close_db,
+    configure_langsmith,
     delete_thread,
     extract_usage_from_message,
     get_thread_messages,
@@ -33,6 +33,12 @@ from llm import (
     record_usage,
     rename_thread,
 )
+
+configure_langsmith()
+
+import langsmith
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.tracers.langchain import wait_for_all_tracers
 from rag import (
     EMBEDDING_MODEL,
     build_vector_store_with_stats,
@@ -197,6 +203,7 @@ if STATIC_DIR.exists():
 @app.get("/api/health")
 def health():
     target_url, interval = _get_keep_alive_config()
+    ls_cfg = configure_langsmith()
     return {
         "status": "ok",
         "model": MODEL_NAME,
@@ -205,6 +212,7 @@ def health():
         "default_temperature": DEFAULT_TEMPERATURE,
         "default_max_tokens": DEFAULT_MAX_TOKENS,
         "db_path": "data/chatbot.db",
+        "langsmith": ls_cfg,
         "keep_alive": {
             "enabled": bool(target_url),
             "interval_seconds": interval,
@@ -379,6 +387,7 @@ def stream_chat(req: ChatRequest):
 
     def event_generator():
         started = time.perf_counter()
+        ls_cfg = configure_langsmith()
         turn_usage = {
             "input_tokens": 0,
             "output_tokens": 0,
@@ -394,79 +403,101 @@ def stream_chat(req: ChatRequest):
             },
         )
         try:
-            if use_rag:
-                yield _sse(
-                    "status",
-                    {
-                        "step": "retrieving",
-                        "label": f"Searching {len(active_filenames)} document(s) via {req.search_type.upper()}...",
-                    },
-                )
-                sources, token_stream = stream_rag(
-                    user_message,
-                    store=merged_store,
-                    k=req.top_k,
-                    search_type=req.search_type,
-                    history=prior_history,
-                    temperature=req.temperature,
-                    max_tokens=req.max_tokens,
-                    system_prompt=req.system_prompt,
-                    usage_out=turn_usage,
-                )
-                yield _sse(
-                    "sources",
-                    {
-                        "filenames": active_filenames,
-                        "sources": sources,
-                    },
-                )
-                yield _sse(
-                    "status",
-                    {
-                        "step": "synthesizing",
-                        "label": f"Retrieved {len(sources)} source excerpt(s) · Generating cited answer...",
-                    },
-                )
-                chunks: list[str] = []
-                for delta in token_stream:
-                    chunks.append(delta)
-                    yield _sse("token", {"delta": delta})
+            with langsmith.tracing_context(
+                project_name=ls_cfg["project"],
+                enabled=ls_cfg["enabled"],
+            ):
+                if use_rag:
+                    with langsmith.trace(
+                        name="rag_turn",
+                        run_type="chain",
+                        inputs={
+                            "question": user_message,
+                            "filenames": active_filenames,
+                            "search_type": req.search_type,
+                            "top_k": req.top_k,
+                        },
+                        metadata={"thread_id": thread_id, "mode": "rag"},
+                    ) as rag_run:
+                        yield _sse(
+                            "status",
+                            {
+                                "step": "retrieving",
+                                "label": f"Searching {len(active_filenames)} document(s) via {req.search_type.upper()}...",
+                            },
+                        )
+                        sources, token_stream = stream_rag(
+                            user_message,
+                            store=merged_store,
+                            k=req.top_k,
+                            search_type=req.search_type,
+                            history=prior_history,
+                            temperature=req.temperature,
+                            max_tokens=req.max_tokens,
+                            system_prompt=req.system_prompt,
+                            usage_out=turn_usage,
+                            config=config,
+                        )
+                        yield _sse(
+                            "sources",
+                            {
+                                "filenames": active_filenames,
+                                "sources": sources,
+                            },
+                        )
+                        yield _sse(
+                            "status",
+                            {
+                                "step": "synthesizing",
+                                "label": f"Retrieved {len(sources)} source excerpt(s) · Generating cited answer...",
+                            },
+                        )
+                        chunks: list[str] = []
+                        for delta in token_stream:
+                            chunks.append(delta)
+                            yield _sse("token", {"delta": delta})
 
-                full_answer = "".join(chunks)
-                ai_kwargs = {"content": full_answer}
-                if turn_usage["total_tokens"] > 0:
-                    ai_kwargs["usage_metadata"] = {
-                        "input_tokens": turn_usage["input_tokens"],
-                        "output_tokens": turn_usage["output_tokens"],
-                        "total_tokens": turn_usage["total_tokens"],
-                        "output_token_details": {"reasoning": turn_usage["reasoning_tokens"]},
-                    }
-                chatbot.update_state(
-                    config,
-                    {
-                        "messages": [
-                            HumanMessage(content=user_message),
-                            AIMessage(**ai_kwargs),
-                        ]
-                    },
-                )
-            else:
-                yield _sse(
-                    "status",
-                    {
-                        "step": "generating",
-                        "label": "Reasoning with LangGraph...",
-                    },
-                )
-                for message_chunk, _metadata in chatbot.stream(
-                    {"messages": [HumanMessage(content=user_message)]},
-                    config=config,
-                    stream_mode="messages",
-                ):
-                    if isinstance(message_chunk, AIMessageChunk):
-                        merge_usage_dict(turn_usage, extract_usage_from_message(message_chunk))
-                        if message_chunk.content:
-                            yield _sse("token", {"delta": message_chunk.content})
+                        full_answer = "".join(chunks)
+                        rag_run.end(
+                            outputs={
+                                "answer": full_answer,
+                                "sources_count": len(sources),
+                            }
+                        )
+                        ai_kwargs = {"content": full_answer}
+                        if turn_usage["total_tokens"] > 0:
+                            ai_kwargs["usage_metadata"] = {
+                                "input_tokens": turn_usage["input_tokens"],
+                                "output_tokens": turn_usage["output_tokens"],
+                                "total_tokens": turn_usage["total_tokens"],
+                                "output_token_details": {"reasoning": turn_usage["reasoning_tokens"]},
+                            }
+                        chatbot.update_state(
+                            config,
+                            {
+                                "messages": [
+                                    HumanMessage(content=user_message),
+                                    AIMessage(**ai_kwargs),
+                                ]
+                            },
+                        )
+                else:
+                    yield _sse(
+                        "status",
+                        {
+                            "step": "generating",
+                            "label": "Reasoning with LangGraph...",
+                        },
+                    )
+                    for message_chunk, _metadata in chatbot.stream(
+                        {"messages": [HumanMessage(content=user_message)]},
+                        config=config,
+                        stream_mode="messages",
+                    ):
+                        if isinstance(message_chunk, AIMessageChunk):
+                            merge_usage_dict(turn_usage, extract_usage_from_message(message_chunk))
+                            if message_chunk.content:
+                                yield _sse("token", {"delta": message_chunk.content})
 
             duration_ms = round((time.perf_counter() - started) * 1000)
             record_usage(
@@ -486,6 +517,11 @@ def stream_chat(req: ChatRequest):
             )
         except Exception as exc:
             yield _sse("error", {"detail": str(exc)})
+        finally:
+            try:
+                wait_for_all_tracers()
+            except Exception:
+                pass
 
     return StreamingResponse(
         event_generator(),

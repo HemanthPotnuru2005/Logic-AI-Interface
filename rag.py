@@ -1,22 +1,23 @@
 import os
 from typing import Optional
 
-from dotenv import load_dotenv
-from langchain_community.document_loaders import PyPDFLoader, TextLoader
-from langchain_community.vectorstores import FAISS
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
-from langchain_core.prompts import PromptTemplate
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-
 from llm import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
     chat_llm,
+    configure_langsmith,
     stream_chat_messages,
 )
 
-load_dotenv()
+configure_langsmith()
+
+from langchain_community.document_loaders import PyPDFLoader, TextLoader
+from langchain_community.vectorstores import FAISS
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.prompts import PromptTemplate
+from langchain_core.runnables import RunnableConfig
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 embeddings = GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL)
@@ -209,6 +210,7 @@ def stream_rag(
     max_tokens: int = DEFAULT_MAX_TOKENS,
     system_prompt: Optional[str] = None,
     usage_out: Optional[dict] = None,
+    config: Optional[RunnableConfig] = None,
 ):
     """Retrieve numbered source chunks and stream a history-aware grounded RAG response."""
     sources = retrieve_with_scores(question, store=store, k=k, search_type=search_type)
@@ -236,6 +238,7 @@ def stream_rag(
         temperature=temperature,
         max_tokens=max_tokens,
         usage_out=usage_out,
+        config=config,
     )
     return sources, token_stream
 

@@ -2,19 +2,83 @@ import atexit
 from datetime import datetime, timezone
 from functools import lru_cache
 import os
+from pathlib import Path
 import sqlite3
 import threading
 from typing import Annotated, Optional, TypedDict
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
+
+_env_lock = threading.Lock()
+_ENV_FILE = Path(__file__).resolve().parent / ".env"
+
+
+def configure_langsmith() -> dict:
+    """Load `.env` with override and synchronize LangChain/LangSmith tracing env vars."""
+    with _env_lock:
+        env_file_values = dotenv_values(_ENV_FILE) if _ENV_FILE.exists() else {}
+        if _ENV_FILE.exists():
+            load_dotenv(dotenv_path=_ENV_FILE, override=True)
+
+        tracing_val = (
+            (env_file_values.get("LANGCHAIN_TRACING_V2") or "").strip()
+            or (env_file_values.get("LANGSMITH_TRACING") or "").strip()
+            or (os.environ.get("LANGCHAIN_TRACING_V2") or "").strip()
+            or (os.environ.get("LANGSMITH_TRACING") or "").strip()
+        )
+        if tracing_val:
+            os.environ["LANGCHAIN_TRACING_V2"] = tracing_val
+            os.environ["LANGSMITH_TRACING"] = tracing_val
+
+        project = (
+            (env_file_values.get("LANGCHAIN_PROJECT") or "").strip()
+            or (env_file_values.get("LANGSMITH_PROJECT") or "").strip()
+            or (os.environ.get("LANGCHAIN_PROJECT") or "").strip()
+            or (os.environ.get("LANGSMITH_PROJECT") or "").strip()
+        )
+        if project:
+            os.environ["LANGCHAIN_PROJECT"] = project
+            os.environ["LANGSMITH_PROJECT"] = project
+
+        endpoint = (
+            (env_file_values.get("LANGCHAIN_ENDPOINT") or "").strip()
+            or (env_file_values.get("LANGSMITH_ENDPOINT") or "").strip()
+            or (os.environ.get("LANGCHAIN_ENDPOINT") or "").strip()
+            or (os.environ.get("LANGSMITH_ENDPOINT") or "").strip()
+        )
+        if endpoint:
+            os.environ["LANGCHAIN_ENDPOINT"] = endpoint
+            os.environ["LANGSMITH_ENDPOINT"] = endpoint
+
+        langsmith_key = (
+            (env_file_values.get("LANGSMITH_API_KEY") or "").strip()
+            or (os.environ.get("LANGSMITH_API_KEY") or "").strip()
+        )
+        langchain_key = (
+            (env_file_values.get("LANGCHAIN_API_KEY") or "").strip()
+            or (os.environ.get("LANGCHAIN_API_KEY") or "").strip()
+        )
+        active_key = langsmith_key or langchain_key
+        if active_key:
+            os.environ["LANGSMITH_API_KEY"] = active_key
+            os.environ["LANGCHAIN_API_KEY"] = active_key
+
+        enabled = tracing_val.lower() in {"1", "true", "yes", "on"} and bool(active_key)
+        return {
+            "enabled": enabled,
+            "project": project or "default",
+            "endpoint": endpoint or "https://api.smith.langchain.com",
+        }
+
+
+configure_langsmith()
+
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_groq import ChatGroq
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
-
-load_dotenv()
 
 MODEL_NAME = "openai/gpt-oss-20b"
 DEFAULT_TEMPERATURE = 0.7
@@ -408,10 +472,11 @@ def stream_chat_messages(
     temperature: float = DEFAULT_TEMPERATURE,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     usage_out: Optional[dict] = None,
+    config: Optional[RunnableConfig] = None,
 ):
     """Stream a multi-message LangChain conversation token by token and capture usage."""
     active_llm = get_llm(temperature=temperature, max_tokens=max_tokens)
-    for chunk in active_llm.stream(lc_messages):
+    for chunk in active_llm.stream(lc_messages, config=config):
         if usage_out is not None:
             merge_usage_dict(usage_out, extract_usage_from_message(chunk))
         if chunk.content:
