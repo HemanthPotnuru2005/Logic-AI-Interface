@@ -12,6 +12,7 @@
   const state = {
     sessionId: localStorage.getItem("logic_ai_session_id") || generateUuid(),
     threadId: generateUuid(),
+    draftTitle: null,
     threads: [],
     messages: [],
     activeView: "chat",
@@ -22,7 +23,7 @@
     streamStatusLabel: "",
     abortController: null,
     params: loadParams(),
-    theme: localStorage.getItem("logic_ai_theme") || "dark",
+    theme: localStorage.getItem("logic_ai_theme_v2") || "light",
     paletteOpen: false,
     paletteSelection: 0,
   };
@@ -36,19 +37,20 @@
     btnExpandSidebar: document.getElementById("btn-expand-sidebar"),
     btnNewChat: document.getElementById("btn-new-chat"),
     btnOpenPalette: document.getElementById("btn-open-palette"),
-    navItems: document.querySelectorAll(".nav-item"),
+    navItems: document.querySelectorAll(".nav-item[data-view]"),
+    btnSidebarHistory: document.getElementById("btn-sidebar-history"),
     navRagDot: document.getElementById("nav-rag-dot"),
-    threadSearch: document.getElementById("thread-search"),
-    threadsList: document.getElementById("threads-list"),
-    threadCount: document.getElementById("thread-count"),
     btnResetDb: document.getElementById("btn-reset-db"),
+    // Topbar
+    topbarGreeting: document.getElementById("topbar-greeting"),
+    greetingText: document.getElementById("greeting-text"),
+    topbarSessionBar: document.getElementById("topbar-session-bar"),
+    btnBackHome: document.getElementById("btn-back-home"),
     activeSessionTitle: document.getElementById("active-session-title"),
     btnRenameActive: document.getElementById("btn-rename-active"),
     activeThreadBadge: document.getElementById("active-thread-badge"),
+    pillModel: document.getElementById("pill-model"),
     modelLabel: document.getElementById("model-label"),
-    pillRagStatus: document.getElementById("pill-rag-status"),
-    ragStatusDot: document.getElementById("rag-status-dot"),
-    ragStatusLabel: document.getElementById("rag-status-label"),
     btnExportChat: document.getElementById("btn-export-chat"),
     btnThemeToggle: document.getElementById("btn-theme-toggle"),
     iconSun: document.getElementById("icon-sun"),
@@ -56,13 +58,32 @@
     btnToggleInspector: document.getElementById("btn-toggle-inspector"),
     inspector: document.getElementById("inspector"),
     btnCloseInspector: document.getElementById("btn-close-inspector"),
+    // Views & Bento Home
     viewChat: document.getElementById("view-chat"),
     viewKnowledge: document.getElementById("view-knowledge"),
     viewSettings: document.getElementById("view-settings"),
     chatScroll: document.getElementById("chat-scroll"),
     emptyState: document.getElementById("empty-state"),
     messagesList: document.getElementById("messages-list"),
-    starterCards: document.querySelectorAll(".starter-card"),
+    heroStatusChip: document.getElementById("hero-status-chip"),
+    heroSubStatus: document.getElementById("hero-sub-status"),
+    btnHeroKbJump: document.getElementById("btn-hero-kb-jump"),
+    heroDisplaySub: document.getElementById("hero-display-sub"),
+    btnHeroStartChat: document.getElementById("btn-hero-start-chat"),
+    btnHomeBrowse: document.getElementById("btn-home-browse"),
+    btnHeroPalette: document.getElementById("btn-hero-palette"),
+    bentoTotalQueries: document.getElementById("bento-total-queries"),
+    bentoTotalTokens: document.getElementById("bento-total-tokens"),
+    bentoSavedChats: document.getElementById("bento-saved-chats"),
+    bentoActiveDocs: document.getElementById("bento-active-docs"),
+    bentoTotalChunks: document.getElementById("bento-total-chunks"),
+    bentoAvgLatency: document.getElementById("bento-avg-latency"),
+    homeBreakdownRows: document.getElementById("home-breakdown-rows"),
+    homeDropzone: document.getElementById("home-dropzone"),
+    btnHomeDropBrowse: document.getElementById("btn-home-drop-browse"),
+    btnViewAllChats: document.getElementById("btn-view-all-chats"),
+    recentActivityList: document.getElementById("recent-activity-list"),
+    // Composer
     composerDocBar: document.getElementById("composer-doc-bar"),
     composerDocName: document.getElementById("composer-doc-name"),
     composerDocChunks: document.getElementById("composer-doc-chunks"),
@@ -75,7 +96,6 @@
     btnSend: document.getElementById("btn-send"),
     iconSend: document.getElementById("icon-send"),
     iconStop: document.getElementById("icon-stop"),
-    composerModeHint: document.getElementById("composer-mode-hint"),
     // Knowledge view
     btnKnowledgeUpload: document.getElementById("btn-knowledge-upload"),
     knowledgeDropzone: document.getElementById("knowledge-dropzone"),
@@ -93,7 +113,7 @@
     ragSearchResults: document.getElementById("rag-search-results"),
     knowledgeSampleChunks: document.getElementById("knowledge-sample-chunks"),
     segBtns: document.querySelectorAll(".seg-btn"),
-    // Settings view
+    // Settings & Usage
     btnResetParams: document.getElementById("btn-reset-params"),
     settingSystemPrompt: document.getElementById("setting-system-prompt"),
     settingTemperature: document.getElementById("setting-temperature"),
@@ -111,7 +131,6 @@
     telEmbed: document.getElementById("tel-embed"),
     telDb: document.getElementById("tel-db"),
     telThreads: document.getElementById("tel-threads"),
-    // Usage Analytics
     btnResetUsage: document.getElementById("btn-reset-usage"),
     usageTotalTokens: document.getElementById("usage-total-tokens"),
     usageInputTokens: document.getElementById("usage-input-tokens"),
@@ -123,9 +142,10 @@
     usageAvgLatency: document.getElementById("usage-avg-latency"),
     usageThreadsTbody: document.getElementById("usage-threads-tbody"),
     // Inspector
+    btnInsViewFile: document.getElementById("btn-ins-view-file"),
     inspectorDropzone: document.getElementById("inspector-dropzone"),
     inspectorDocsList: document.getElementById("inspector-docs-list"),
-    inspectorRagToggleWrap: document.getElementById("inspector-rag-toggle-wrap"),
+    inspectorDocFooter: document.getElementById("inspector-doc-footer"),
     inspectorRagCheckbox: document.getElementById("inspector-rag-checkbox"),
     btnInspectorClearAll: document.getElementById("btn-inspector-clear-all"),
     inspectorSources: document.getElementById("inspector-sources"),
@@ -135,18 +155,19 @@
     insStrategy: document.getElementById("ins-strategy"),
     insTemp: document.getElementById("ins-temp"),
     insTokens: document.getElementById("ins-tokens"),
-    insTopk: document.getElementById("ins-topk"),
-    btnOpenParams: document.getElementById("btn-open-params"),
-    // Command Palette
+    // Modals & Overlays
+    conversationsModal: document.getElementById("conversations-modal"),
+    btnCloseConversations: document.getElementById("btn-close-conversations"),
+    threadCount: document.getElementById("thread-count"),
+    threadSearch: document.getElementById("thread-search"),
+    threadsList: document.getElementById("threads-list"),
     commandPalette: document.getElementById("command-palette"),
     paletteInput: document.getElementById("palette-input"),
     paletteList: document.getElementById("palette-list"),
-    // Rename Modal
     renameModal: document.getElementById("rename-modal"),
     renameInput: document.getElementById("rename-input"),
     renameCancel: document.getElementById("rename-cancel"),
     renameSave: document.getElementById("rename-save"),
-    // Overlays
     dropOverlay: document.getElementById("drop-overlay"),
     confirmModal: document.getElementById("confirm-modal"),
     modalTitle: document.getElementById("modal-title"),
@@ -279,15 +300,15 @@
   function applyTheme(theme) {
     state.theme = theme;
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("logic_ai_theme", theme);
+    localStorage.setItem("logic_ai_theme_v2", theme);
     const darkSheet = document.getElementById("hljs-theme-dark");
     const lightSheet = document.getElementById("hljs-theme-light");
     if (darkSheet && lightSheet) {
       darkSheet.disabled = theme !== "dark";
       lightSheet.disabled = theme === "dark";
     }
-    el.iconSun.classList.toggle("hidden", theme === "light");
-    el.iconMoon.classList.toggle("hidden", theme === "dark");
+    el.iconSun.classList.toggle("hidden", theme === "dark");
+    el.iconMoon.classList.toggle("hidden", theme === "light");
   }
 
   function switchView(viewName) {
@@ -296,6 +317,14 @@
     el.viewChat.classList.toggle("hidden", viewName !== "chat");
     el.viewKnowledge.classList.toggle("hidden", viewName !== "knowledge");
     el.viewSettings.classList.toggle("hidden", viewName !== "settings");
+    updateTopbarState();
+  }
+
+  function updateTopbarState() {
+    const onHomeDashboard = state.activeView === "chat" && state.messages.length === 0;
+    el.topbarGreeting.classList.toggle("hidden", !onHomeDashboard);
+    el.topbarSessionBar.classList.toggle("hidden", onHomeDashboard);
+    el.btnExportChat.classList.toggle("hidden", state.messages.length === 0);
   }
 
   function syncParamsUI() {
@@ -316,7 +345,6 @@
     el.insStrategy.textContent = state.params.searchType;
     el.insTemp.textContent = Number(state.params.temperature).toFixed(1);
     el.insTokens.textContent = state.params.maxTokens;
-    el.insTopk.textContent = state.params.topK;
 
     el.knowledgeChunkSummary.textContent = `${state.params.chunkSize} chars / ${state.params.chunkOverlap} overlap`;
     el.knowledgeSearchSummary.textContent = `${state.params.searchType.toUpperCase()} (k=${state.params.topK})`;
@@ -344,33 +372,27 @@
     el.navRagDot.classList.toggle("hidden", !hasDocs);
     el.navRagDot.textContent = `${enabled_count}/${documents.length}`;
 
+    el.bentoActiveDocs.textContent = enabled_count;
+    el.bentoTotalChunks.textContent = total_chunks;
+    el.heroStatusChip.textContent = hasEnabled ? "RAG Ready" : "Ready";
+    el.heroSubStatus.textContent = hasEnabled
+      ? `${enabled_count} doc${enabled_count > 1 ? "s" : ""} · ${total_chunks} chunks indexed`
+      : "LangGraph + FAISS Workspace";
+    el.heroDisplaySub.textContent = hasEnabled && state.useRag
+      ? `Querying ${enabled_count} active document${enabled_count > 1 ? "s" : ""}`
+      : "Chat · Multi-Doc RAG · SQLite";
+
     el.composerDocBar.classList.toggle("hidden", !hasEnabled);
     el.knowledgeActiveSection.classList.toggle("hidden", !hasDocs);
     el.btnKnowledgeClear.classList.toggle("hidden", !hasDocs);
-    el.btnInspectorClearAll.classList.toggle("hidden", !hasDocs);
-    el.inspectorRagToggleWrap.classList.toggle("hidden", !hasDocs);
+    el.inspectorDocFooter.classList.toggle("hidden", !hasDocs);
 
     if (hasEnabled) {
-      el.ragStatusDot.className = "status-dot green";
-      el.ragStatusLabel.textContent = `${enabled_count} doc${enabled_count > 1 ? "s" : ""} · ${total_chunks} chunks`;
       const names = documents.filter((d) => d.enabled).map((d) => d.filename);
       el.composerDocName.textContent = names.length <= 2 ? names.join(", ") : `${names[0]} + ${names.length - 1} more`;
       el.composerDocChunks.textContent = `${total_chunks} chunks`;
-      el.composerModeHint.textContent = state.useRag
-        ? `Mode: RAG (${enabled_count} active · ${state.params.searchType.toUpperCase()})`
-        : "Mode: LangGraph Chat";
-    } else if (hasDocs) {
-      el.ragStatusDot.className = "status-dot muted";
-      el.ragStatusLabel.textContent = `${documents.length} paused`;
-      el.composerModeHint.textContent = "Mode: LangGraph Chat (docs paused)";
-    } else {
-      el.ragStatusDot.className = "status-dot muted";
-      el.ragStatusLabel.textContent = "No Documents";
-      el.composerModeHint.textContent = "Mode: LangGraph Chat";
-      el.ragSearchResults.innerHTML = "";
     }
 
-    // Knowledge Stats & Cards
     el.statDocCount.textContent = `${enabled_count} / ${documents.length}`;
     el.statChunks.textContent = total_chunks;
     const totalChars = documents.reduce((acc, d) => acc + (d.stats?.char_count || 0), 0);
@@ -381,6 +403,82 @@
     renderInspectorDocs(documents);
     renderSampleChunks(documents);
     renderInspectorSources();
+    renderBreakdownCard();
+  }
+
+  function updateGreeting() {
+    const hour = new Date().getHours();
+    const prefix = hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening";
+    el.greetingText.textContent = `${prefix}, Hemanth`;
+  }
+
+  function renderBreakdownCard(usageData = null) {
+    if (usageData) state.lastUsage = usageData;
+    const u = state.lastUsage || { total_tokens: 0, by_mode: {} };
+    const docs = state.ragState.documents || [];
+    const totalTok = Math.max(1, Number(u.total_tokens || 0));
+    const chatTok = Number(u.by_mode?.chat?.total_tokens || 0);
+    const ragTok = Number(u.by_mode?.rag?.total_tokens || 0);
+
+    const ICONS = {
+      chat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+      rag: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+      pdf: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+      file: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+      folder: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+    };
+
+    const rows = [
+      {
+        ico: ICONS.chat,
+        bg: "var(--bg-lilac)",
+        label: "Chat Mode",
+        pct: u.total_tokens ? Math.round((chatTok / totalTok) * 100) : 0,
+        val: `${chatTok.toLocaleString()} tok`,
+      },
+      {
+        ico: ICONS.rag,
+        bg: "var(--bg-mint)",
+        label: "RAG Mode",
+        pct: u.total_tokens ? Math.round((ragTok / totalTok) * 100) : 0,
+        val: `${ragTok.toLocaleString()} tok`,
+      },
+    ];
+
+    const totalChunks = Math.max(1, Number(state.ragState.total_chunks || 0));
+    docs.slice(0, 3).forEach((d) => {
+      const c = Number(d.stats?.chunk_count || 0);
+      rows.push({
+        ico: d.ext === "PDF" ? ICONS.pdf : ICONS.file,
+        bg: d.ext === "PDF" ? "var(--bg-yellow)" : "var(--bg-sky)",
+        label: d.filename,
+        pct: state.ragState.total_chunks ? Math.round((c / totalChunks) * 100) : 0,
+        val: `${c} ch`,
+      });
+    });
+
+    if (docs.length === 0) {
+      rows.push({
+        ico: ICONS.folder,
+        bg: "var(--bg-peach)",
+        label: "No Docs Indexed",
+        pct: 0,
+        val: "0 ch",
+      });
+    }
+
+    el.homeBreakdownRows.innerHTML = rows
+      .map(
+        (r) => `
+        <div class="bd-row">
+          <span class="bd-dot-ico" style="background:${r.bg}">${r.ico}</span>
+          <span class="bd-label" title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</span>
+          <div class="bd-track"><div class="bd-fill" style="width:${r.pct}%"></div></div>
+          <span class="bd-val">${escapeHtml(r.val)}</span>
+          <span class="bd-pct">${r.pct}%</span>
+        </div>`
+      )
+      .join("");
   }
 
   function renderKnowledgeDocs(documents) {
@@ -454,7 +552,7 @@
 
   function renderInspectorSources() {
     if (!state.latestSources.length) {
-      el.inspectorSources.innerHTML = `<div class="inspector-empty">When RAG answers a question, numbered source excerpts [1]..[k] and file/page metadata appear here.</div>`;
+      el.inspectorSources.innerHTML = `<div class="inspector-empty">When RAG answers a question, numbered source excerpts will appear here.</div>`;
       return;
     }
     el.inspectorSources.innerHTML = state.latestSources
@@ -490,8 +588,8 @@
 
   function updateHeaderSession() {
     const existing = state.threads.find((t) => t.thread_id === state.threadId);
-    let title = existing ? existing.title : "New Session";
-    if (!existing && state.messages.length > 0) {
+    let title = existing ? existing.title : (state.draftTitle || "New Session");
+    if (!existing && !state.draftTitle && state.messages.length > 0) {
       const firstUser = state.messages.find((m) => m.role === "user");
       if (firstUser) {
         title = firstUser.content.slice(0, 48) + (firstUser.content.length > 48 ? "..." : "");
@@ -548,7 +646,10 @@
         body: JSON.stringify({ title: nextTitle }),
       });
       if (!res.ok) throw new Error("Rename failed");
+      const data = await res.json();
+      if (threadId === state.threadId) state.draftTitle = data.title || null;
       await Promise.all([fetchThreads(), fetchUsage()]);
+      updateHeaderSession();
       showToast(nextTitle.trim() ? "Conversation renamed" : "Restored automatic title", "success");
     } catch {
       showToast("Failed to rename conversation", "error");
@@ -570,7 +671,31 @@
     el.insChatIo.textContent = `${input.toLocaleString()} / ${output.toLocaleString()}`;
   }
 
+  function renderRecentActivity() {
+    const top = state.threads.slice(0, 3);
+    if (!top.length) {
+      el.recentActivityList.innerHTML = `<div class="threads-empty">No recent chats yet — send a message below to start!</div>`;
+      return;
+    }
+    el.recentActivityList.innerHTML = "";
+    top.forEach((t) => {
+      const row = document.createElement("div");
+      row.className = "recent-row";
+      const tok = t.total_tokens ? `${t.total_tokens.toLocaleString()} tok` : `${t.message_count} msgs`;
+      row.innerHTML = `
+        <span class="recent-row-icon" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5.5A2 2 0 016 3.5h8a2 2 0 012 2v5.8a2 2 0 01-2 2H8.5l-3.2 2.6v-2.6H6a2 2 0 01-2-2V5.5z" stroke-linejoin="round"/><circle cx="7.8" cy="8.4" r=".8" fill="currentColor"/><circle cx="10" cy="8.4" r=".8" fill="currentColor"/><circle cx="12.2" cy="8.4" r=".8" fill="currentColor"/></svg>
+        </span>
+        <span class="recent-row-title">${escapeHtml(t.title)}</span>
+        <span class="recent-row-meta">${escapeHtml(tok)}</span>
+      `;
+      row.addEventListener("click", () => selectThread(t.thread_id));
+      el.recentActivityList.appendChild(row);
+    });
+  }
+
   function renderThreads() {
+    renderRecentActivity();
     const query = el.threadSearch.value.trim().toLowerCase();
     const filtered = state.threads.filter(
       (t) =>
@@ -580,6 +705,7 @@
     );
     el.threadCount.textContent = state.threads.length;
     el.telThreads.textContent = state.threads.length;
+    el.bentoSavedChats.textContent = state.threads.length;
 
     if (!filtered.length) {
       el.threadsList.innerHTML = `<div class="threads-empty">${
@@ -601,7 +727,10 @@
         <div class="thread-item-title">${escapeHtml(thread.title)}</div>
         <div class="thread-item-meta">${thread.message_count} msgs${tokText}</div>
       `;
-      body.addEventListener("click", () => selectThread(thread.thread_id));
+      body.addEventListener("click", () => {
+        closeConversationsModal();
+        selectThread(thread.thread_id);
+      });
 
       const actions = document.createElement("div");
       actions.className = "thread-actions";
@@ -612,7 +741,7 @@
       renameBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11.3 2.7a1.4 1.4 0 012 2L5.6 12.4l-2.8.8.8-2.8 7.7-7.7z" stroke-linejoin="round"/></svg>`;
       renameBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        renameThreadFlow(thread.thread_id, thread.is_custom_title ? thread.title : thread.title);
+        renameThreadFlow(thread.thread_id, thread.title);
       });
 
       const delBtn = document.createElement("button");
@@ -641,11 +770,23 @@
     });
   }
 
+  function openConversationsModal() {
+    el.threadSearch.value = "";
+    renderThreads();
+    el.conversationsModal.classList.remove("hidden");
+    el.threadSearch.focus();
+  }
+
+  function closeConversationsModal() {
+    el.conversationsModal.classList.add("hidden");
+  }
+
   function renderMessages() {
     const hasMessages = state.messages.length > 0;
     el.emptyState.classList.toggle("hidden", hasMessages);
     el.messagesList.classList.toggle("hidden", !hasMessages);
     updateHeaderSession();
+    updateTopbarState();
     updateActiveChatTokenCounters();
 
     if (!hasMessages) {
@@ -815,6 +956,11 @@
     const turns = Number(data.total_turns || 0);
     const avgMs = Number(data.avg_duration_ms || 0);
 
+    el.bentoTotalQueries.textContent = turns.toLocaleString();
+    el.bentoTotalTokens.textContent = total >= 1000 ? `${(total / 1000).toFixed(1)}k` : total.toLocaleString();
+    el.bentoAvgLatency.textContent = avgMs > 0 ? `${(avgMs / 1000).toFixed(1)}s` : "—";
+    renderBreakdownCard(data);
+
     el.usageTotalTokens.textContent = total.toLocaleString();
     el.usageInputTokens.textContent = input.toLocaleString();
     el.usageOutputTokens.textContent = output.toLocaleString();
@@ -851,6 +997,7 @@
   async function selectThread(threadId) {
     if (state.isStreaming) return;
     state.threadId = threadId;
+    state.draftTitle = null;
     switchView("chat");
     closeMobileSidebar();
     try {
@@ -872,6 +1019,7 @@
   function startNewChat() {
     if (state.isStreaming) return;
     state.threadId = generateUuid();
+    state.draftTitle = null;
     state.messages = [];
     switchView("chat");
     renderThreads();
@@ -896,8 +1044,6 @@
       formData.append("chunk_size", String(state.params.chunkSize));
       formData.append("chunk_overlap", String(state.params.chunkOverlap));
 
-      el.ragStatusDot.className = "status-dot blue";
-      el.ragStatusLabel.textContent = `Indexing ${file.name}...`;
       showToast(`Indexing ${file.name}...`);
 
       try {
@@ -1025,6 +1171,7 @@
       mode: usingRag ? "rag" : "chat",
       sources: [],
       durationMs: null,
+      usage: null,
     };
     state.messages.push(assistantMsg);
     state.streamStatusLabel = usingRag ? "Searching Knowledge Base..." : "Connecting to LangGraph...";
@@ -1180,10 +1327,10 @@
     showToast(`Exported ${safeName}.${ext}`, "success");
   }
 
-  // Command Palette
   function getPaletteEntries(query) {
     const commands = [
       { label: "New Chat Session", tag: "Action", run: startNewChat },
+      { label: "Browse All Conversations", tag: "History", run: openConversationsModal },
       { label: "Rename Current Conversation", tag: "Action", run: () => renameThreadFlow(state.threadId, el.activeSessionTitle.textContent) },
       { label: "Upload Documents to Knowledge Base", tag: "RAG", run: () => el.fileInput.click() },
       { label: "Switch to Chat Workspace", tag: "View", run: () => switchView("chat") },
@@ -1191,7 +1338,7 @@
       { label: "Switch to Settings & Token Usage", tag: "View", run: () => switchView("settings") },
       { label: "Export Conversation as Markdown", tag: "Export", run: () => exportConversation("md") },
       { label: "Export Conversation as JSON", tag: "Export", run: () => exportConversation("json") },
-      { label: "Toggle Dark / Light Theme", tag: "Theme", run: () => applyTheme(state.theme === "dark" ? "light" : "dark") },
+      { label: "Toggle Light / Dark Theme", tag: "Theme", run: () => applyTheme(state.theme === "dark" ? "light" : "dark") },
     ];
     if (state.ragState.enabled_count > 0) {
       commands.unshift({
@@ -1249,11 +1396,11 @@
 
   function autoResizeTextarea() {
     el.promptInput.style.height = "auto";
-    el.promptInput.style.height = `${Math.min(el.promptInput.scrollHeight, 180)}px`;
+    el.promptInput.style.height = `${Math.min(el.promptInput.scrollHeight, 150)}px`;
   }
 
   function closeMobileSidebar() {
-    if (window.innerWidth <= 780) {
+    if (window.innerWidth <= 820) {
       el.sidebar.classList.add("collapsed");
       el.mobileBackdrop.classList.add("hidden");
       el.btnExpandSidebar.classList.remove("hidden");
@@ -1270,13 +1417,16 @@
     el.btnExpandSidebar.addEventListener("click", () => {
       el.sidebar.classList.remove("collapsed");
       el.btnExpandSidebar.classList.add("hidden");
-      if (window.innerWidth <= 780) el.mobileBackdrop.classList.remove("hidden");
+      if (window.innerWidth <= 820) el.mobileBackdrop.classList.remove("hidden");
     });
 
     el.mobileBackdrop.addEventListener("click", closeMobileSidebar);
     el.btnNewChat.addEventListener("click", startNewChat);
+    el.btnBackHome.addEventListener("click", startNewChat);
     el.btnOpenPalette.addEventListener("click", openPalette);
     el.btnExportChat.addEventListener("click", () => exportConversation("md"));
+    el.pillModel.addEventListener("click", () => switchView("settings"));
+
     el.btnRenameActive.addEventListener("click", () =>
       renameThreadFlow(state.threadId, el.activeSessionTitle.textContent)
     );
@@ -1284,16 +1434,19 @@
       renameThreadFlow(state.threadId, el.activeSessionTitle.textContent)
     );
 
-    el.btnResetUsage.addEventListener("click", async () => {
-      const ok = await confirmDialog({
-        title: "Reset Token Usage Stats",
-        message: "Clear recorded token usage history from the analytics dashboard? Saved chats will not be deleted.",
-        confirmLabel: "Reset Stats",
-      });
-      if (!ok) return;
-      const res = await fetch("/api/usage", { method: "DELETE" });
-      if (res.ok) renderUsageDashboard(await res.json());
-      showToast("Usage stats cleared", "success");
+    // Bento Home Dashboard Actions
+    el.btnHeroStartChat.addEventListener("click", () => el.promptInput.focus());
+    el.btnHeroKbJump.addEventListener("click", () => switchView("knowledge"));
+    el.btnHeroPalette.addEventListener("click", openPalette);
+    el.btnSidebarHistory.addEventListener("click", () => {
+      closeMobileSidebar();
+      openConversationsModal();
+    });
+
+    el.btnViewAllChats.addEventListener("click", openConversationsModal);
+    el.btnCloseConversations.addEventListener("click", closeConversationsModal);
+    el.conversationsModal.addEventListener("click", (e) => {
+      if (e.target === el.conversationsModal) closeConversationsModal();
     });
 
     el.navItems.forEach((btn) => {
@@ -1315,8 +1468,20 @@
       await fetch("/api/threads", { method: "DELETE" });
       state.threads = [];
       startNewChat();
-      await fetchThreads();
+      await Promise.all([fetchThreads(), fetchUsage()]);
       showToast("Database cleared", "success");
+    });
+
+    el.btnResetUsage.addEventListener("click", async () => {
+      const ok = await confirmDialog({
+        title: "Reset Token Usage Stats",
+        message: "Clear recorded token usage history from the analytics dashboard? Saved chats will not be deleted.",
+        confirmLabel: "Reset Stats",
+      });
+      if (!ok) return;
+      const res = await fetch("/api/usage", { method: "DELETE" });
+      if (res.ok) renderUsageDashboard(await res.json());
+      showToast("Usage stats cleared", "success");
     });
 
     el.btnThemeToggle.addEventListener("click", () => {
@@ -1329,26 +1494,23 @@
     };
     el.btnToggleInspector.addEventListener("click", toggleInspector);
     el.btnCloseInspector.addEventListener("click", toggleInspector);
-    el.pillRagStatus.addEventListener("click", () => switchView("knowledge"));
+    el.btnInsViewFile.addEventListener("click", () => switchView("knowledge"));
     el.btnManageDocsInline.addEventListener("click", () => switchView("knowledge"));
-    el.btnOpenParams.addEventListener("click", () => switchView("settings"));
-
-    el.starterCards.forEach((card) => {
-      card.addEventListener("click", () => {
-        if (card.dataset.requiresDoc === "true" && state.ragState.enabled_count === 0) {
-          showToast("Upload one or more PDF, TXT, or MD files first.");
-          el.fileInput.click();
-          return;
-        }
-        sendMessage(card.dataset.prompt);
-      });
-    });
 
     el.quickRagChips.forEach((chip) => {
       chip.addEventListener("click", () => sendMessage(chip.dataset.ragPrompt));
     });
 
     el.btnAttach.addEventListener("click", () => el.fileInput.click());
+    el.btnHomeBrowse.addEventListener("click", (e) => {
+      e.stopPropagation();
+      el.fileInput.click();
+    });
+    el.btnHomeDropBrowse.addEventListener("click", (e) => {
+      e.stopPropagation();
+      el.fileInput.click();
+    });
+    el.homeDropzone.addEventListener("click", () => el.fileInput.click());
     el.btnKnowledgeUpload.addEventListener("click", () => el.fileInput.click());
     el.knowledgeDropzone.addEventListener("click", () => el.fileInput.click());
     el.inspectorDropzone.addEventListener("click", () => el.fileInput.click());
@@ -1390,7 +1552,6 @@
     });
     el.btnSend.addEventListener("click", () => sendMessage());
 
-    // Delegated code copy & citation clicks
     el.messagesList.addEventListener("click", (e) => {
       const copyBtn = e.target.closest(".code-copy-btn");
       if (copyBtn) {
@@ -1408,7 +1569,6 @@
       }
     });
 
-    // Settings bindings
     el.settingSystemPrompt.addEventListener("input", (e) => {
       state.params.systemPrompt = e.target.value;
       saveParams();
@@ -1440,7 +1600,6 @@
       showToast("Parameters restored to defaults");
     });
 
-    // Command palette bindings
     el.commandPalette.addEventListener("click", (e) => {
       if (e.target === el.commandPalette) closePalette();
     });
@@ -1467,7 +1626,6 @@
       }
     });
 
-    // Global Drag & Drop
     let dragCounter = 0;
     window.addEventListener("dragenter", (e) => {
       if (e.dataTransfer?.types?.includes("Files")) {
@@ -1487,7 +1645,6 @@
       if (e.dataTransfer?.files?.length) uploadDocuments(e.dataTransfer.files);
     });
 
-    // Keyboard shortcuts
     window.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -1495,21 +1652,20 @@
       } else if (e.altKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
         startNewChat();
-      } else if (e.key === "Escape" && state.paletteOpen) {
-        closePalette();
+      } else if (e.key === "Escape") {
+        if (state.paletteOpen) closePalette();
+        closeConversationsModal();
       }
     });
   }
 
   async function init() {
+    updateGreeting();
     applyTheme(state.theme);
     syncParamsUI();
     setupEventListeners();
-    if (window.innerWidth <= 1040) {
-      el.inspector.classList.add("collapsed");
-      el.btnToggleInspector.classList.remove("active");
-    }
     await Promise.all([fetchHealth(), fetchThreads(), fetchRagStatus(), fetchUsage()]);
+    renderBreakdownCard();
     renderMessages();
   }
 

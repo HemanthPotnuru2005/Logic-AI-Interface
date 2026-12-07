@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import json
 import os
 import tempfile
@@ -22,6 +23,7 @@ from llm import (
     chatbot,
     clear_all_threads,
     clear_usage_logs,
+    close_db,
     delete_thread,
     extract_usage_from_message,
     get_thread_messages,
@@ -42,7 +44,15 @@ from rag import (
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
-app = FastAPI(title="Logic AI Workspace", version="2.1.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+    keep_backend_alive()
+    yield
+    close_db()
+
+
+app = FastAPI(title="Logic AI", version="2.1.0", lifespan=lifespan)
 
 # Thread-safe in-memory multi-document registry keyed by workspace session_id
 _rag_lock = threading.Lock()
@@ -83,12 +93,6 @@ def keep_backend_alive() -> None:
                 pass
 
     threading.Thread(target=ping_loop, daemon=True, name="keep-backend-alive").start()
-
-
-@app.on_event("startup")
-def on_startup():
-    STATIC_DIR.mkdir(parents=True, exist_ok=True)
-    keep_backend_alive()
 
 
 class ChatRequest(BaseModel):
@@ -163,6 +167,16 @@ def serve_index():
     if not index_path.exists():
         raise HTTPException(status_code=404, detail="Frontend assets not found.")
     return FileResponse(index_path)
+
+
+@app.get("/mascot.png")
+def serve_mascot():
+    mascot_path = STATIC_DIR / "mascot_llm.png"
+    if not mascot_path.exists():
+        mascot_path = BASE_DIR / "Neon LLM Chillwave Portrait.png"
+    if not mascot_path.exists():
+        raise HTTPException(status_code=404, detail="Mascot image not found.")
+    return FileResponse(mascot_path, media_type="image/png")
 
 
 if STATIC_DIR.exists():

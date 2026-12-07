@@ -1,3 +1,4 @@
+import atexit
 from datetime import datetime, timezone
 from functools import lru_cache
 import os
@@ -43,7 +44,7 @@ def chat_node(state: ChatState, config: RunnableConfig):
     max_tokens = int(configurable.get("max_tokens", DEFAULT_MAX_TOKENS))
 
     messages = list(state["messages"])
-    if system_prompt and not isinstance(messages[0], SystemMessage):
+    if system_prompt and messages and not isinstance(messages[0], SystemMessage):
         messages = [SystemMessage(content=system_prompt), *messages]
 
     active_llm = get_llm(temperature=temperature, max_tokens=max_tokens)
@@ -339,6 +340,18 @@ def clear_usage_logs() -> None:
     with _db_lock:
         conn.execute("DELETE FROM usage_logs")
         conn.commit()
+
+
+def close_db() -> None:
+    """Close the shared SQLite connection cleanly on process shutdown."""
+    with _db_lock:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+atexit.register(close_db)
 
 
 def delete_thread(thread_id: str) -> None:

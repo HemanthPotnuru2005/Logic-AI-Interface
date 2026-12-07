@@ -38,10 +38,19 @@ Question: {question}""",
 def load_file(file_path: str):
     """Load a PDF or plain-text document into LangChain Document objects."""
     if file_path.lower().endswith(".pdf"):
-        loader = PyPDFLoader(file_path)
-    else:
-        loader = TextLoader(file_path, encoding="utf-8")
-    return loader.load()
+        return PyPDFLoader(file_path).load()
+
+    last_exc = None
+    for enc in ("utf-8", "utf-8-sig", "latin-1"):
+        try:
+            return TextLoader(file_path, encoding=enc).load()
+        except (UnicodeDecodeError, RuntimeError) as exc:
+            cause = exc.__cause__
+            if isinstance(exc, UnicodeDecodeError) or isinstance(cause, UnicodeDecodeError):
+                last_exc = cause or exc
+                continue
+            raise
+    raise ValueError(f"Could not decode text file: {last_exc}")
 
 
 def build_vector_store_with_stats(
@@ -131,12 +140,16 @@ def retrieve_with_scores(
     """Retrieve top-k chunks with source metadata using similarity or MMR search."""
     if store is None:
         return []
+    total_vectors = getattr(getattr(store, "index", None), "ntotal", 0)
+    if total_vectors == 0:
+        return []
+    effective_k = max(1, min(int(k), int(total_vectors)))
 
     if search_type == "mmr":
         docs = store.max_marginal_relevance_search(
             question,
-            k=k,
-            fetch_k=max(k * 4, 16),
+            k=effective_k,
+            fetch_k=min(max(effective_k * 4, 16), int(total_vectors)),
         )
         return [
             {
@@ -150,7 +163,7 @@ def retrieve_with_scores(
             for idx, doc in enumerate(docs)
         ]
 
-    results = store.similarity_search_with_score(question, k=k)
+    results = store.similarity_search_with_score(question, k=effective_k)
     return [
         {
             "index": idx + 1,
