@@ -21,7 +21,7 @@ Conversation Management: Reset individual conversations or clear saved chat hist
 Technology	Purpose
 Python	Core programming language
 Streamlit	Interactive user interface
-FastAPI	Backend API layer
+Flask	Backend API layer
 LangChain	LLM and document processing integration
 LangGraph	Conversation workflow and state management
 Groq	LLM inference

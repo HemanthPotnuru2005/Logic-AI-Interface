@@ -1,0 +1,11 @@
+.git/
+.myenv/
+__pycache__/
+*.pyc
+.env
+data/
+app.py
+rag_raw.py
+README.md
+Neon LLM Chillwave Portrait.png
+Smiling Cartoon Boy with Lightning Headphones.png

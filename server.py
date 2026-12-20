@@ -1,4 +1,4 @@
-from contextlib import asynccontextmanager
+import atexit
 import json
 import os
 import tempfile
@@ -9,10 +9,8 @@ import uuid
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from flask import Flask, Response, jsonify, request, send_file, stream_with_context
+from pydantic import BaseModel, Field, ValidationError
 
 from llm import (
     DEFAULT_MAX_TOKENS,
@@ -49,16 +47,9 @@ from rag import (
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    STATIC_DIR.mkdir(parents=True, exist_ok=True)
-    keep_backend_alive()
-    yield
-    close_db()
-
-
-app = FastAPI(title="Logic AI", version="2.1.0", lifespan=lifespan)
+app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
 
 # Thread-safe in-memory multi-document registry keyed by workspace session_id
 _rag_lock = threading.Lock()
@@ -101,6 +92,10 @@ def keep_backend_alive() -> None:
     threading.Thread(target=ping_loop, daemon=True, name="keep-backend-alive").start()
 
 
+keep_backend_alive()
+atexit.register(close_db)
+
+
 class ChatRequest(BaseModel):
     thread_id: Optional[str] = None
     message: str = Field(..., min_length=1)
@@ -127,6 +122,20 @@ class ToggleDocRequest(BaseModel):
 
 class RenameThreadRequest(BaseModel):
     title: str = Field(..., max_length=120)
+
+
+def _json_error(status_code: int, detail: str):
+    return jsonify({"detail": detail}), status_code
+
+
+def _parse_body(model_cls):
+    payload = request.get_json(silent=True)
+    if payload is None:
+        payload = {}
+    try:
+        return model_cls.model_validate(payload), None
+    except ValidationError as exc:
+        return None, _json_error(422, str(exc))
 
 
 def _sse(event: str, payload: dict) -> str:
@@ -171,17 +180,15 @@ def _get_active_merged_store(session_id: str):
 def serve_index():
     index_path = STATIC_DIR / "index.html"
     if not index_path.exists():
-        raise HTTPException(status_code=404, detail="Frontend assets not found.")
-    return FileResponse(
-        index_path,
-        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
-    )
+        return _json_error(404, "Frontend assets not found.")
+    response = send_file(index_path)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return response
 
 
-@app.middleware("http")
-async def disable_stale_asset_cache(request: Request, call_next):
-    response = await call_next(request)
-    if request.url.path in {"/", "/static/index.html", "/static/styles.css", "/static/app.js"}:
+@app.after_request
+def disable_stale_asset_cache(response):
+    if request.path in {"/", "/static/index.html", "/static/styles.css", "/static/app.js"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     return response
 
@@ -192,93 +199,101 @@ def serve_mascot():
     if not mascot_path.exists():
         mascot_path = BASE_DIR / "Neon LLM Chillwave Portrait.png"
     if not mascot_path.exists():
-        raise HTTPException(status_code=404, detail="Mascot image not found.")
-    return FileResponse(mascot_path, media_type="image/png")
-
-
-if STATIC_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+        return _json_error(404, "Mascot image not found.")
+    return send_file(mascot_path, mimetype="image/png")
 
 
 @app.get("/api/health")
 def health():
     target_url, interval = _get_keep_alive_config()
     ls_cfg = configure_langsmith()
-    return {
-        "status": "ok",
-        "model": MODEL_NAME,
-        "embedding_model": EMBEDDING_MODEL,
-        "default_system_prompt": DEFAULT_SYSTEM_PROMPT,
-        "default_temperature": DEFAULT_TEMPERATURE,
-        "default_max_tokens": DEFAULT_MAX_TOKENS,
-        "db_path": "data/chatbot.db",
-        "langsmith": ls_cfg,
-        "keep_alive": {
-            "enabled": bool(target_url),
-            "interval_seconds": interval,
-        },
-    }
+    return jsonify(
+        {
+            "status": "ok",
+            "model": MODEL_NAME,
+            "embedding_model": EMBEDDING_MODEL,
+            "default_system_prompt": DEFAULT_SYSTEM_PROMPT,
+            "default_temperature": DEFAULT_TEMPERATURE,
+            "default_max_tokens": DEFAULT_MAX_TOKENS,
+            "db_path": "data/chatbot.db",
+            "langsmith": ls_cfg,
+            "keep_alive": {
+                "enabled": bool(target_url),
+                "interval_seconds": interval,
+            },
+        }
+    )
 
 
 @app.get("/api/threads")
 def get_threads():
-    return {"threads": list_threads_with_metadata()}
+    return jsonify({"threads": list_threads_with_metadata()})
 
 
-@app.get("/api/threads/{thread_id}")
+@app.get("/api/threads/<thread_id>")
 def get_thread(thread_id: str):
-    return {"thread_id": thread_id, "messages": get_thread_messages(thread_id)}
+    return jsonify({"thread_id": thread_id, "messages": get_thread_messages(thread_id)})
 
 
-@app.patch("/api/threads/{thread_id}")
-def update_thread_title(thread_id: str, req: RenameThreadRequest):
+@app.patch("/api/threads/<thread_id>")
+def update_thread_title(thread_id: str):
+    req, err = _parse_body(RenameThreadRequest)
+    if err:
+        return err
     cleaned = rename_thread(thread_id, req.title)
-    return {"thread_id": thread_id, "title": cleaned}
+    return jsonify({"thread_id": thread_id, "title": cleaned})
 
 
-@app.delete("/api/threads/{thread_id}")
+@app.delete("/api/threads/<thread_id>")
 def remove_thread(thread_id: str):
     delete_thread(thread_id)
-    return {"deleted": thread_id}
+    return jsonify({"deleted": thread_id})
 
 
 @app.delete("/api/threads")
 def wipe_threads():
     clear_all_threads()
-    return {"cleared": True}
+    return jsonify({"cleared": True})
 
 
 @app.get("/api/usage")
 def usage_summary():
-    return get_usage_summary()
+    return jsonify(get_usage_summary())
 
 
 @app.delete("/api/usage")
 def reset_usage_summary():
     clear_usage_logs()
-    return get_usage_summary()
+    return jsonify(get_usage_summary())
 
 
 @app.get("/api/rag/status")
-def rag_status(session_id: str = Query("default")):
-    return _serialize_session_docs(session_id)
+def rag_status():
+    session_id = request.args.get("session_id", "default")
+    return jsonify(_serialize_session_docs(session_id))
 
 
 @app.post("/api/rag/upload")
-async def upload_rag_document(
-    file: UploadFile = File(...),
-    session_id: str = Form("default"),
-    chunk_size: int = Form(500),
-    chunk_overlap: int = Form(80),
-):
+def upload_rag_document():
+    file = request.files.get("file")
+    if file is None:
+        return _json_error(400, "No file uploaded.")
+
+    session_id = request.form.get("session_id", "default")
+    try:
+        chunk_size = int(request.form.get("chunk_size", 500))
+        chunk_overlap = int(request.form.get("chunk_overlap", 80))
+    except ValueError:
+        return _json_error(400, "chunk_size and chunk_overlap must be integers.")
+
     filename = file.filename or "document.txt"
     ext = os.path.splitext(filename)[1].lower()
     if ext not in {".pdf", ".txt", ".md"}:
-        raise HTTPException(status_code=400, detail="Only PDF, TXT, and MD files are supported.")
+        return _json_error(400, "Only PDF, TXT, and MD files are supported.")
 
-    raw_bytes = await file.read()
+    raw_bytes = file.read()
     if not raw_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        return _json_error(400, "Uploaded file is empty.")
 
     safe_chunk_size = max(150, min(chunk_size, 2000))
     safe_overlap = max(0, min(chunk_overlap, safe_chunk_size // 2))
@@ -296,7 +311,7 @@ async def upload_rag_document(
             source_name=filename,
         )
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _json_error(400, str(exc))
     finally:
         if tmp_path and os.path.exists(tmp_path):
             os.remove(tmp_path)
@@ -304,7 +319,6 @@ async def upload_rag_document(
     doc_id = str(uuid.uuid4())
     with _rag_lock:
         docs_map = _rag_sessions.setdefault(session_id, {})
-        # Replace existing entry with the same filename to avoid accidental duplicate uploads
         existing_id = next((k for k, v in docs_map.items() if v["filename"] == filename), None)
         if existing_id:
             doc_id = existing_id
@@ -321,54 +335,65 @@ async def upload_rag_document(
     status_payload = _serialize_session_docs(session_id)
     status_payload["uploaded_doc_id"] = doc_id
     status_payload["uploaded_filename"] = filename
-    return status_payload
+    return jsonify(status_payload)
 
 
-@app.patch("/api/rag/docs/{doc_id}")
-def toggle_rag_document(doc_id: str, req: ToggleDocRequest):
+@app.patch("/api/rag/docs/<doc_id>")
+def toggle_rag_document(doc_id: str):
+    req, err = _parse_body(ToggleDocRequest)
+    if err:
+        return err
     with _rag_lock:
         docs_map = _rag_sessions.get(req.session_id, {})
         if doc_id not in docs_map:
-            raise HTTPException(status_code=404, detail="Document not found.")
+            return _json_error(404, "Document not found.")
         docs_map[doc_id]["enabled"] = req.enabled
-    return _serialize_session_docs(req.session_id)
+    return jsonify(_serialize_session_docs(req.session_id))
 
 
-@app.delete("/api/rag/docs/{doc_id}")
-def delete_rag_document(doc_id: str, session_id: str = Query("default")):
+@app.delete("/api/rag/docs/<doc_id>")
+def delete_rag_document(doc_id: str):
+    session_id = request.args.get("session_id", "default")
     with _rag_lock:
         docs_map = _rag_sessions.get(session_id, {})
         docs_map.pop(doc_id, None)
-    return _serialize_session_docs(session_id)
+    return jsonify(_serialize_session_docs(session_id))
 
 
 @app.post("/api/rag/search")
-def search_rag_chunks(req: RagSearchRequest):
+def search_rag_chunks():
+    req, err = _parse_body(RagSearchRequest)
+    if err:
+        return err
     merged_store, filenames = _get_active_merged_store(req.session_id)
     if merged_store is None:
-        raise HTTPException(status_code=404, detail="No active documents are enabled for search.")
+        return _json_error(404, "No active documents are enabled for search.")
     results = retrieve_with_scores(
         req.query,
         store=merged_store,
         k=req.k,
         search_type=req.search_type,
     )
-    return {"filenames": filenames, "results": results}
+    return jsonify({"filenames": filenames, "results": results})
 
 
 @app.delete("/api/rag")
-def clear_rag_documents(session_id: str = Query("default")):
+def clear_rag_documents():
+    session_id = request.args.get("session_id", "default")
     with _rag_lock:
         _rag_sessions.pop(session_id, None)
-    return _serialize_session_docs(session_id)
+    return jsonify(_serialize_session_docs(session_id))
 
 
 @app.post("/api/chat/stream")
-def stream_chat(req: ChatRequest):
+def stream_chat():
+    req, err = _parse_body(ChatRequest)
+    if err:
+        return err
     thread_id = req.thread_id or str(uuid.uuid4())
     user_message = req.message.strip()
     if not user_message:
-        raise HTTPException(status_code=400, detail="Message cannot be empty.")
+        return _json_error(400, "Message cannot be empty.")
 
     merged_store, active_filenames = _get_active_merged_store(req.session_id)
     use_rag = bool(req.use_rag and merged_store is not None)
@@ -523,9 +548,9 @@ def stream_chat(req: ChatRequest):
             except Exception:
                 pass
 
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
+    return Response(
+        stream_with_context(event_generator()),
+        mimetype="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
@@ -535,7 +560,5 @@ def stream_chat(req: ChatRequest):
 
 
 if __name__ == "__main__":
-    import uvicorn
-
     port = int(os.getenv("PORT", "8000"))
-    uvicorn.run("server:app", host="0.0.0.0", port=port, reload=False)
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)

@@ -1,3 +1,4 @@
+import math
 import os
 from typing import Optional
 
@@ -11,16 +12,103 @@ from llm import (
 
 configure_langsmith()
 
-from langchain_community.document_loaders import PyPDFLoader, TextLoader
-from langchain_community.vectorstores import FAISS
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.prompts import PromptTemplate
 from langchain_core.runnables import RunnableConfig
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from pypdf import PdfReader
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 embeddings = GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL)
+
+
+def _l2_distance_sq(a: list[float], b: list[float]) -> float:
+    return sum((x - y) ** 2 for x, y in zip(a, b))
+
+
+def _cosine_similarity(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
+class InMemoryVectorStore:
+    """Lightweight pure-Python vector store replacing FAISS for serverless deployments."""
+
+    def __init__(self, documents: list[Document], vectors: list[list[float]], embedding_fn):
+        self.documents = list(documents)
+        self.vectors = [list(v) for v in vectors]
+        self.embeddings = embedding_fn
+
+    @property
+    def ntotal(self) -> int:
+        return len(self.documents)
+
+    @classmethod
+    def from_documents(cls, documents: list[Document], embedding_fn) -> "InMemoryVectorStore":
+        texts = [doc.page_content for doc in documents]
+        vectors = embedding_fn.embed_documents(texts) if texts else []
+        return cls(documents=documents, vectors=vectors, embedding_fn=embedding_fn)
+
+    def similarity_search_with_score(self, query: str, k: int = 4) -> list[tuple[Document, float]]:
+        if not self.documents:
+            return []
+        query_vec = self.embeddings.embed_query(query)
+        scored = [
+            (doc, _l2_distance_sq(query_vec, vec))
+            for doc, vec in zip(self.documents, self.vectors)
+        ]
+        scored.sort(key=lambda item: item[1])
+        return scored[: max(1, k)]
+
+    def similarity_search(self, query: str, k: int = 4) -> list[Document]:
+        return [doc for doc, _ in self.similarity_search_with_score(query, k=k)]
+
+    def max_marginal_relevance_search(
+        self,
+        query: str,
+        k: int = 4,
+        fetch_k: int = 16,
+        lambda_mult: float = 0.5,
+    ) -> list[Document]:
+        if not self.documents:
+            return []
+        query_vec = self.embeddings.embed_query(query)
+        candidates = [
+            (idx, _cosine_similarity(query_vec, vec))
+            for idx, vec in enumerate(self.vectors)
+        ]
+        candidates.sort(key=lambda item: item[1], reverse=True)
+        pool = candidates[: max(1, min(fetch_k, len(candidates)))]
+
+        selected_indices: list[int] = []
+        remaining = list(pool)
+        target_k = max(1, min(k, len(remaining)))
+
+        while remaining and len(selected_indices) < target_k:
+            best_pos = 0
+            best_mmr = float("-inf")
+            for pos, (idx, q_sim) in enumerate(remaining):
+                if not selected_indices:
+                    mmr_score = q_sim
+                else:
+                    max_doc_sim = max(
+                        _cosine_similarity(self.vectors[idx], self.vectors[sel_idx])
+                        for sel_idx in selected_indices
+                    )
+                    mmr_score = lambda_mult * q_sim - (1.0 - lambda_mult) * max_doc_sim
+                if mmr_score > best_mmr:
+                    best_mmr = mmr_score
+                    best_pos = pos
+            chosen_idx, _ = remaining.pop(best_pos)
+            selected_indices.append(chosen_idx)
+
+        return [self.documents[idx] for idx in selected_indices]
 
 RAG_SYSTEM_PROMPT = """You are Logic AI, a precise research assistant.
 Answer ONLY using the numbered source excerpts provided in the context.
@@ -39,18 +127,23 @@ Question: {question}""",
 def load_file(file_path: str):
     """Load a PDF or plain-text document into LangChain Document objects."""
     if file_path.lower().endswith(".pdf"):
-        return PyPDFLoader(file_path).load()
+        reader = PdfReader(file_path)
+        return [
+            Document(
+                page_content=page.extract_text() or "",
+                metadata={"source": file_path, "page": idx},
+            )
+            for idx, page in enumerate(reader.pages)
+        ]
 
     last_exc = None
     for enc in ("utf-8", "utf-8-sig", "latin-1"):
         try:
-            return TextLoader(file_path, encoding=enc).load()
-        except (UnicodeDecodeError, RuntimeError) as exc:
-            cause = exc.__cause__
-            if isinstance(exc, UnicodeDecodeError) or isinstance(cause, UnicodeDecodeError):
-                last_exc = cause or exc
-                continue
-            raise
+            with open(file_path, "r", encoding=enc) as f:
+                return [Document(page_content=f.read(), metadata={"source": file_path})]
+        except UnicodeDecodeError as exc:
+            last_exc = exc
+            continue
     raise ValueError(f"Could not decode text file: {last_exc}")
 
 
@@ -80,7 +173,7 @@ def build_vector_store_with_stats(
         chunk_overlap=chunk_overlap,
     )
     chunks = text_splitter.split_documents(non_empty_docs)
-    store = FAISS.from_documents(chunks, embeddings)
+    store = InMemoryVectorStore.from_documents(chunks, embeddings)
     stats = {
         "page_count": len(docs),
         "char_count": len(transcript),
@@ -106,30 +199,33 @@ def build_vector_store(file_path: str, embeddings=embeddings):
     return store
 
 
-def merge_vector_stores(stores: list[FAISS], embeddings=embeddings) -> Optional[FAISS]:
-    """Merge multiple FAISS vector stores non-destructively into a unified store."""
+def merge_vector_stores(
+    stores: list[InMemoryVectorStore],
+    embeddings=embeddings,
+) -> Optional[InMemoryVectorStore]:
+    """Merge multiple in-memory vector stores non-destructively into a unified store."""
     if not stores:
         return None
     if len(stores) == 1:
         return stores[0]
 
-    base_bytes = stores[0].serialize_to_bytes()
-    merged = FAISS.deserialize_from_bytes(
-        base_bytes,
-        embeddings,
-        allow_dangerous_deserialization=True,
+    merged_docs: list[Document] = []
+    merged_vectors: list[list[float]] = []
+    for store in stores:
+        merged_docs.extend(store.documents)
+        merged_vectors.extend(store.vectors)
+    return InMemoryVectorStore(
+        documents=merged_docs,
+        vectors=merged_vectors,
+        embedding_fn=embeddings,
     )
-    for extra in stores[1:]:
-        merged.merge_from(extra)
-    return merged
 
 
 def retrieve(question: str, store=None, k: int = 4):
     """Retrieve the top-k most similar document chunks."""
     if store is None:
         return []
-    retriever = store.as_retriever(search_type="similarity", search_kwargs={"k": k})
-    return retriever.invoke(question)
+    return store.similarity_search(question, k=k)
 
 
 def retrieve_with_scores(
@@ -141,7 +237,7 @@ def retrieve_with_scores(
     """Retrieve top-k chunks with source metadata using similarity or MMR search."""
     if store is None:
         return []
-    total_vectors = getattr(getattr(store, "index", None), "ntotal", 0)
+    total_vectors = getattr(store, "ntotal", 0)
     if total_vectors == 0:
         return []
     effective_k = max(1, min(int(k), int(total_vectors)))
