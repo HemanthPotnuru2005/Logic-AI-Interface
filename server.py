@@ -13,6 +13,7 @@ from flask import Flask, Response, jsonify, request, send_file, stream_with_cont
 from pydantic import BaseModel, Field, ValidationError
 
 from llm import (
+    DB_PATH,
     DEFAULT_MAX_TOKENS,
     DEFAULT_SYSTEM_PROMPT,
     DEFAULT_TEMPERATURE,
@@ -215,7 +216,7 @@ def health():
             "default_system_prompt": DEFAULT_SYSTEM_PROMPT,
             "default_temperature": DEFAULT_TEMPERATURE,
             "default_max_tokens": DEFAULT_MAX_TOKENS,
-            "db_path": "data/chatbot.db",
+            "db_path": DB_PATH,
             "langsmith": ls_cfg,
             "keep_alive": {
                 "enabled": bool(target_url),

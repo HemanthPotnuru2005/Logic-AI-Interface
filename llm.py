@@ -116,8 +116,13 @@ def chat_node(state: ChatState, config: RunnableConfig):
     return {"messages": [response]}
 
 
-os.makedirs("data", exist_ok=True)
-conn = sqlite3.connect(database=os.path.join("data", "chatbot.db"), check_same_thread=False)
+if os.getenv("VERCEL"):
+    DB_PATH = "/tmp/chatbot.db"
+else:
+    os.makedirs("data", exist_ok=True)
+    DB_PATH = os.path.join("data", "chatbot.db")
+
+conn = sqlite3.connect(database=DB_PATH, check_same_thread=False)
 checkpointer = SqliteSaver(conn=conn)
 checkpointer.setup()
 
