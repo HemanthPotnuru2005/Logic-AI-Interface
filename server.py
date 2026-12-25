@@ -544,10 +544,11 @@ def stream_chat():
         except Exception as exc:
             yield _sse("error", {"detail": str(exc)})
         finally:
-            try:
-                wait_for_all_tracers()
-            except Exception:
-                pass
+            threading.Thread(
+                target=wait_for_all_tracers,
+                daemon=True,
+                name="flush-langsmith-tracers",
+            ).start()
 
     return Response(
         stream_with_context(event_generator()),

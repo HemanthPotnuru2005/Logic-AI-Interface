@@ -1208,17 +1208,18 @@
       const reader = res.body.getReader();
       const decoder = new TextDecoder("utf-8");
       let buffer = "";
+      let streamDone = false;
 
-      while (true) {
+      while (!streamDone) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
 
-        const frames = buffer.split("\n\n");
+        const frames = buffer.split(/\r?\n\r?\n/);
         buffer = frames.pop() || "";
 
         for (const frame of frames) {
-          const lines = frame.split("\n");
+          const lines = frame.split(/\r?\n/);
           let eventType = "message";
           let dataStr = "";
           for (const line of lines) {
@@ -1243,6 +1244,9 @@
             if (payload.usage && payload.usage.total_tokens > 0) {
               assistantMsg.usage = payload.usage;
             }
+            streamDone = true;
+            reader.cancel().catch(() => {});
+            break;
           } else if (eventType === "error") {
             throw new Error(payload.detail || "Generation failed");
           }
