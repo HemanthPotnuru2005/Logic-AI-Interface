@@ -1399,8 +1399,27 @@
     el.promptInput.style.height = `${Math.min(el.promptInput.scrollHeight, 150)}px`;
   }
 
+  const MOBILE_BREAKPOINT = 860;
+  let lastIsMobile = window.innerWidth <= MOBILE_BREAKPOINT;
+
+  function syncResponsiveLayout(force = false) {
+    const isMobile = window.innerWidth <= MOBILE_BREAKPOINT;
+    if (!force && isMobile === lastIsMobile) return;
+    lastIsMobile = isMobile;
+
+    if (isMobile) {
+      el.sidebar.classList.add("collapsed");
+      el.mobileBackdrop.classList.add("hidden");
+      el.btnExpandSidebar.classList.remove("hidden");
+    } else {
+      el.sidebar.classList.remove("collapsed");
+      el.mobileBackdrop.classList.add("hidden");
+      el.btnExpandSidebar.classList.add("hidden");
+    }
+  }
+
   function closeMobileSidebar() {
-    if (window.innerWidth <= 820) {
+    if (window.innerWidth <= MOBILE_BREAKPOINT) {
       el.sidebar.classList.add("collapsed");
       el.mobileBackdrop.classList.add("hidden");
       el.btnExpandSidebar.classList.remove("hidden");
@@ -1417,8 +1436,10 @@
     el.btnExpandSidebar.addEventListener("click", () => {
       el.sidebar.classList.remove("collapsed");
       el.btnExpandSidebar.classList.add("hidden");
-      if (window.innerWidth <= 820) el.mobileBackdrop.classList.remove("hidden");
+      if (window.innerWidth <= MOBILE_BREAKPOINT) el.mobileBackdrop.classList.remove("hidden");
     });
+
+    window.addEventListener("resize", () => syncResponsiveLayout(false));
 
     el.mobileBackdrop.addEventListener("click", closeMobileSidebar);
     el.btnNewChat.addEventListener("click", startNewChat);
@@ -1662,6 +1683,7 @@
   async function init() {
     updateGreeting();
     applyTheme(state.theme);
+    syncResponsiveLayout(true);
     syncParamsUI();
     setupEventListeners();
     await Promise.all([fetchHealth(), fetchThreads(), fetchRagStatus(), fetchUsage()]);
