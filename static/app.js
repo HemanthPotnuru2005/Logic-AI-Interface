@@ -1400,9 +1400,17 @@
   }
 
   const MOBILE_BREAKPOINT = 860;
+  const PHONE_BREAKPOINT = 560;
   let lastIsMobile = window.innerWidth <= MOBILE_BREAKPOINT;
 
   function syncResponsiveLayout(force = false) {
+    if (el.promptInput) {
+      el.promptInput.placeholder =
+        window.innerWidth <= PHONE_BREAKPOINT
+          ? "Enter your message here!"
+          : "Ask Logic AI anything... (Enter to send, Shift+Enter for newline)";
+    }
+
     const isMobile = window.innerWidth <= MOBILE_BREAKPOINT;
     if (!force && isMobile === lastIsMobile) return;
     lastIsMobile = isMobile;
